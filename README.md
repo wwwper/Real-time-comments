@@ -2,6 +2,14 @@
 
 员工登录同一面墙后，可以发布便签、点赞和查看在线成员。作者可以修改、移动和删除自己的便签。已提交的变更会实时同步到其他会话，断线重连后会取回最新状态。服务端在本地识别情绪，卡片颜色、情绪概览和智能整理都使用同一份分类结果。
 
+## 演示视频
+
+双账号分屏实录，约 50 秒，配有中文字幕。演示实时发帖、点赞、拖动和编辑，以及自动情绪着色、情绪概览、智能整理和断线重连。
+
+[![演示封面，点击观看双账号分屏实录](docs/demo/comment-wall-demo-cover.jpg)](docs/demo/comment-wall-demo.mp4)
+
+[观看演示视频（MP4，1080p）](docs/demo/comment-wall-demo.mp4)
+
 ## Docker Compose 部署
 
 Docker Compose 会按项目配置启动应用和 PostgreSQL，并自动执行数据库迁移。下面的命令以 Windows PowerShell 为例，请在包含 `compose.yaml` 的项目目录中执行。
