@@ -20,7 +20,7 @@ SENTIMENTS = ("positive", "neutral", "negative")
 BOARD_ID = 1
 MAX_X = 4096 - 248
 MAX_Y = 4096 - 164
-SCHEMA_REVISION = "0001"
+SCHEMA_REVISION = "0002"
 
 
 users = Table(
@@ -84,7 +84,7 @@ Index(
 likes = Table(
     "comment_likes",
     metadata,
-    Column("comment_id", ForeignKey("comments.id"), primary_key=True),
+    Column("comment_id", ForeignKey("comments.id", ondelete="CASCADE"), primary_key=True),
     Column("user_id", ForeignKey("users.id"), primary_key=True),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=clock),
 )

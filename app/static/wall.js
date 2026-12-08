@@ -69,6 +69,13 @@ function render() {
   tools.move.setAttribute('aria-disabled', grouped);
   surface.dataset.revision = board.revision;
   surface.dataset.updatedAt = board.updatedAt;
+  for (const [id, view] of cardViews) {
+    if (board.cards.has(id)) continue;
+    navigation.removeCard(id);
+    if (view.node.contains(document.activeElement)) viewport.focus({preventScroll: true});
+    view.node.remove();
+    cardViews.delete(id);
+  }
   for (const card of board.cards.values()) {
     let view = cardViews.get(card.id);
     if (!view) {
@@ -138,6 +145,7 @@ function openOrLike(id) {
 function openRead(id) {
   draft = {kind: 'read', id};
   $('read-panel').hidden = false;
+  $('read-error').hidden = true;
   editor.hidden = true;
   renderRead();
   showDialog();
@@ -145,13 +153,22 @@ function openRead(id) {
 
 function renderRead() {
   const card = board.cards.get(draft.id);
-  if (!card) return;
+  if (!card) {
+    dialog.close();
+    notice('便签已删除。');
+    return;
+  }
   $('dialog-title').textContent = '查看便签';
   $('read-meta').textContent = card.author.displayName + ' · ' +
     formatDate(card.createdAt) + ' · ' + labels[card.sentiment];
   $('read-content').textContent = card.content;
   const mine = card.author.id === session.user.id;
   $('edit-card').hidden = !mine;
+  $('edit-card').disabled = !!draft.busy;
+  $('delete-card').hidden = !mine;
+  $('delete-card').disabled = !connected || !!draft.busy;
+  $('delete-card').textContent = draft.busy ? '正在删除…' : '删除';
+  $('close-dialog').disabled = !!draft.busy;
   $('read-like').hidden = mine;
   $('read-like').disabled = !connected || pendingLikes.has(card.id);
   $('read-like').textContent = card.likedByMe ? '♥ 取消点赞' : '♡ 点赞';
@@ -177,10 +194,12 @@ function add(position, screen) {
 
 function updateEditor() {
   if (draft.kind === 'read') return;
+  const deleted = draft.kind === 'edit' && !board.cards.has(draft.id);
+  $('editor-deleted').hidden = !deleted;
   const count = [...input.value.trim()].length;
   $('editor-count').textContent = count + ' / 500';
   $('editor-count').classList.toggle('error', count > 500);
-  $('save-card').disabled = !connected || draft.busy || !count || count > 500;
+  $('save-card').disabled = deleted || !connected || draft.busy || !count || count > 500;
   $('save-card').textContent = draft.busy ? '正在保存…' :
     draft.kind === 'new' ? '发布便签' : '保存修改';
   input.readOnly = draft.busy;
@@ -195,7 +214,7 @@ function closeDialog() {
 
 dialog.addEventListener('close', () => {
   draft = null;
-  if (trigger?.isConnected) trigger.focus({preventScroll: true});
+  (trigger?.isConnected ? trigger : viewport).focus({preventScroll: true});
 });
 dialog.addEventListener('cancel', event => { event.preventDefault(); closeDialog(); });
 $('close-dialog').addEventListener('click', closeDialog);
@@ -207,6 +226,30 @@ $('edit-card').addEventListener('click', () => {
   openEditor({kind: 'edit', id: card.id, original: card.content, version: card.contentVersion});
 });
 $('read-like').addEventListener('click', () => toggleLike(draft.id));
+$('delete-card').addEventListener('click', async () => {
+  const action = draft;
+  if (!action || action.kind !== 'read' || $('delete-card').disabled) return;
+  if (!confirm('删除这张便签？删除后无法撤销。')) return;
+  action.busy = true;
+  $('read-error').hidden = true;
+  renderRead();
+  try {
+    const result = await mutate('DELETE', '/api/comments/' + action.id);
+    await sync.settled(result.revision);
+    if (board.cards.has(action.id)) sync.reconcile();
+  } catch (error) {
+    if (draft === action) {
+      $('read-error').textContent = error.message;
+      $('read-error').hidden = false;
+    }
+    if (error.status === 404) sync.reconcile();
+  } finally {
+    if (draft === action && dialog.open) {
+      action.busy = false;
+      renderRead();
+    }
+  }
+});
 
 editor.addEventListener('submit', async event => {
   event.preventDefault();

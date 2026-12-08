@@ -44,6 +44,71 @@ def blank_point(page):
     }""")
 
 
+def test_delete_updates_independent_sessions_and_reconnect(browser, server, passwords, account):
+    options = {"viewport": {"width": 1280, "height": 850}}
+    owner = browser.new_context(**options)
+    reader = browser.new_context(**options)
+    a, b = owner.new_page(), reader.new_page()
+    login(a, server, "alice", passwords)
+    login(b, server, "bob", passwords)
+    content = "谢谢支持，新流程很顺畅。 " + uuid4().hex
+    first = post_at(a, *blank_point(a), content)
+    remote = b.locator(".card").filter(has_text=content)
+    expect(remote.locator(".card-like")).to_be_enabled()
+    remote.locator(".card-like").press("Enter")
+    expect(first.locator(".card-like")).to_contain_text("1")
+    second = post_at(a, *blank_point(a), "断线期间删除 " + uuid4().hex)
+    second_id = second.get_attribute("data-id")
+    a.once("dialog", lambda confirmation: confirmation.accept())
+    a.locator("#tool-layout").click()
+    try:
+        expect(b.locator("#surface")).to_have_attribute("data-layout", "grouped")
+        remote.locator(".card-content").click()
+        expect(b.get_by_role("button", name="删除", exact=True)).to_be_hidden()
+        first.locator(".card-content").click()
+        button = a.get_by_role("button", name="删除", exact=True)
+        a.once("dialog", lambda confirmation: confirmation.dismiss())
+        button.click()
+        expect(first).to_have_count(1)
+        before = int(b.locator("#card-count").inner_text().split()[0])
+        a.once("dialog", lambda confirmation: confirmation.accept())
+        button.click()
+        expect(remote).to_have_count(0)
+        expect(b.get_by_role("dialog")).to_be_hidden()
+        expect(b.locator("#card-count")).to_have_text(f"{before - 1} 条评论")
+
+        second_remote = b.locator(f'.card[data-id="{second_id}"]')
+        expect(second_remote).to_have_count(1)
+        reader.set_offline(True)
+        expect(b.locator("#sync-status")).to_have_text("正在重连")
+        second.locator(".card-content").click()
+        a.get_by_role("button", name="编辑", exact=True).click()
+        a.get_by_label("评论正文").fill("需要保留的草稿")
+        with account("alice") as alice:
+            result = alice.request(
+                "DELETE", f"/api/comments/{second_id}", headers={"Idempotency-Key": uuid4().hex}
+            )
+            assert result.status_code == 200
+        expect(a.get_by_role("alert").filter(has_text="这张便签已删除")).to_be_visible()
+        expect(a.get_by_label("评论正文")).to_have_value("需要保留的草稿")
+        expect(a.get_by_role("button", name="保存修改")).to_be_disabled()
+        a.once("dialog", lambda confirmation: confirmation.accept())
+        a.get_by_role("button", name="关闭便签").click()
+        reader.set_offline(False)
+        expect(b.locator("#sync-status")).to_contain_text("已同步")
+        expect(second_remote).to_have_count(0)
+        expect(b.locator("#card-count")).to_have_text(f"{before - 2} 条评论")
+    finally:
+        reader.set_offline(False)
+        if a.locator("#surface").get_attribute("data-layout") == "grouped":
+            a.locator("#card-dialog").evaluate("dialog => { if (dialog.open) dialog.close(); }")
+            a.once("dialog", lambda confirmation: confirmation.accept())
+            a.locator("#tool-layout").click()
+            expect(a.locator("#surface")).to_have_attribute("data-layout", "free")
+        owner.close()
+        reader.close()
+
+
 def test_free_canvas(browser, server, passwords):
     context = browser.new_context(viewport={"width": 1280, "height": 850})
     page = context.new_page()

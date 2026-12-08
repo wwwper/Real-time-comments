@@ -10,6 +10,9 @@ export class Board {
       case 'card.created':
         this.cards.set(payload.card.id, payload.card);
         break;
+      case 'card.deleted':
+        this.cards.delete(payload.cardId);
+        break;
       case 'card.content.changed':
       case 'card.position.changed':
       case 'card.like.changed': {

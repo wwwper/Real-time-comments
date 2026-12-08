@@ -84,3 +84,43 @@ def test_concurrent_fields_versions_and_likes(account):
             sum(snapshot["stats"][x] for x in ("positive", "negative", "neutral"))
             == snapshot["stats"]["total"]
         )
+
+
+def test_delete_permissions_stats_and_concurrent_retry(account):
+    with account("alice") as alice, account("bob") as bob, ThreadPoolExecutor(2) as pool:
+        posted = write(alice, "POST", "/api/comments", {"x": 42, "y": 280, "content": "待删除便签"})
+        assert posted.status_code == 201
+        card = posted.json()["card"]
+        path = f"/api/comments/{card['id']}"
+        assert write(bob, "PUT", path + "/like", {"liked": True}).status_code == 200
+        before = bob.get("/api/board").json()
+        assert write(bob, "DELETE", path, None).status_code == 403
+        assert bob.get("/api/board").json() == before
+
+        key = uuid4().hex
+        requests = [pool.submit(write, alice, "DELETE", path, None, key) for _ in range(2)]
+        first, retry = [request.result() for request in requests]
+        assert first.status_code == retry.status_code == 200
+        counts = dict(before["stats"])
+        counts["total"] -= 1
+        counts[card["sentiment"]] -= 1
+        assert (
+            first.json()
+            == retry.json()
+            == {
+                "cardId": card["id"],
+                "revision": before["revision"] + 1,
+                "stats": counts,
+            }
+        )
+        assert write(alice, "DELETE", path, None).status_code == 404
+        assert (
+            write(
+                alice, "PATCH", path + "/content", {"content": "迟到的编辑", "expectedContentVersion": 1}
+            ).status_code
+            == 404
+        )
+        assert write(bob, "PUT", path + "/like", {"liked": True}).status_code == 404
+        after = bob.get("/api/board").json()
+        assert after["stats"] == counts and after["revision"] == first.json()["revision"]
+        assert all(entry["id"] != card["id"] for entry in after["cards"])

@@ -357,6 +357,7 @@ dialog.anchored::backdrop { background: #25324f20; }
 }
 .editor-status { display: flex; justify-content: space-between; font-size: 12px; color: #526077; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 13px; }
+.dialog-actions #delete-card { color: #ae2749; }
 #read-content, .latest { white-space: pre-wrap; overflow-wrap: anywhere; }
 #read-content { line-height: 1.65; }
 .latest { background: #edf1f7; padding: 8px; font-size: 13px; }

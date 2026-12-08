@@ -89,6 +89,10 @@ async def change(db, board, identity, operation, card_id, data, classification):
         return "board.layout.changed", payload
 
     card = await get_card(db, card_id, user_id, operation)
+    if operation == "delete":
+        await db.execute(delete(comments).where(comments.c.id == card.id))
+        return "card.deleted", {"cardId": card.id, "stats": await statistics(db)}
+
     if operation == "content":
         check_content_version(card, data)
         if data["content"] == card.content:

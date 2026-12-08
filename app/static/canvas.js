@@ -146,6 +146,9 @@ export function canvas(viewport, surface, callbacks) {
 
   return {
     cancel,
+    removeCard(id) {
+      if (gesture?.card?.id === id || keyboard?.card.id === id) cancel();
+    },
     center() {
       const rect = viewport.getBoundingClientRect();
       const screen = {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};

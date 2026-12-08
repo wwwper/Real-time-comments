@@ -87,12 +87,18 @@ CardId = Annotated[int, Path(ge=1, le=2**53 - 1)]
 
 
 async def write_to_board(request, user, key, operation, data, card_id=None):
-    return await write(user, key, operation, card_id, data.model_dump(), request.app.state.classify)
+    payload = data.model_dump() if data is not None else {}
+    return await write(user, key, operation, card_id, payload, request.app.state.classify)
 
 
 @api.post("/comments", status_code=201)
 async def create_card(request: Request, data: NewCard, user: Writer, key: Key = None):
     return await write_to_board(request, user, key, "create", data)
+
+
+@api.delete("/comments/{card_id}")
+async def delete_card(card_id: CardId, request: Request, user: Writer, key: Key = None):
+    return await write_to_board(request, user, key, "delete", None, card_id)
 
 
 @api.patch("/comments/{card_id}/content")

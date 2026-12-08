@@ -43,7 +43,7 @@ def wait_ready(server):
     pytest.fail("The restarted application did not become ready.")
 
 
-def assert_event_write_rolls_back(client, execute):
+def assert_event_write_rolls_back(client, observer, execute):
     before = client.get("/api/board").json()
     key = uuid4().hex
     content = "事务故障重试 " + key
@@ -57,6 +57,20 @@ def assert_event_write_rolls_back(client, execute):
         execute([DETACH_FAILURE, DROP_FAILURE])
     retry = write(client, "POST", "/api/comments", payload, key)
     assert retry.status_code == 201 and retry.json()["revision"] == before["revision"] + 1
+    card_id = retry.json()["card"]["id"]
+    path = f"/api/comments/{card_id}"
+    assert write(observer, "PUT", path + "/like", {"liked": True}).status_code == 200
+    before = observer.get("/api/board").json()
+    key = uuid4().hex
+    execute([CREATE_FAILURE, ATTACH_FAILURE])
+    try:
+        failed = write(client, "DELETE", path, None, key)
+        assert failed.status_code == 503, failed.text
+        assert observer.get("/api/board").json() == before
+    finally:
+        execute([DETACH_FAILURE, DROP_FAILURE])
+    retry = write(client, "DELETE", path, None, key)
+    assert retry.status_code == 200 and retry.json()["revision"] == before["revision"] + 1
 
 
 def test_postgres_rollback_on_event_insert_failure(account):
@@ -73,8 +87,8 @@ def test_postgres_rollback_on_event_insert_failure(account):
                 connection.execute(text(command))
 
     try:
-        with account("alice") as alice:
-            assert_event_write_rolls_back(alice, execute)
+        with account("alice") as alice, account("bob") as bob:
+            assert_event_write_rolls_back(alice, bob, execute)
     finally:
         engine.dispose()
 
@@ -101,7 +115,7 @@ def test_database_outage_restart_and_backup_restore(server, account, tmp_path):
                 ";\n".join(commands),
             )
 
-        assert_event_write_rolls_back(alice, execute)
+        assert_event_write_rolls_back(alice, bob, execute)
         board = alice.get("/api/board").json()
         created = write(
             alice, "POST", "/api/comments", {"content": "谢谢支持，新流程很顺畅。", "x": 160, "y": 190}

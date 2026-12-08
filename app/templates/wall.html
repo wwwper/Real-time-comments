@@ -52,8 +52,10 @@
     <div id="read-panel" hidden>
       <div id="read-meta"></div>
       <p id="read-content"></p>
+      <p id="read-error" class="error" role="alert" hidden></p>
       <div class="dialog-actions">
         <button id="read-like" type="button">♡ 点赞</button>
+        <button id="delete-card" type="button" hidden>删除</button>
         <button id="edit-card" class="primary" type="button">编辑</button>
       </div>
     </div>
@@ -62,6 +64,7 @@
       <textarea id="comment-input" rows="5" required></textarea>
       <div class="editor-status"><span id="editor-count"></span><small>最多 500 字</small></div>
       <p id="editor-error" class="error" role="alert" hidden></p>
+      <p id="editor-deleted" class="error" role="alert" hidden>这张便签已删除。你仍可复制未保存的文字。</p>
       <p id="editor-latest" class="latest" hidden></p>
       <div class="dialog-actions">
         <button id="cancel-edit" type="button">取消</button>
