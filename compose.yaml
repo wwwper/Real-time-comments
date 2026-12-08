@@ -1,0 +1,54 @@
+name: comment-wall
+
+x-app-settings: &app-settings
+  build: .
+  image: local/comment-wall:1
+  environment:
+    WALL_DB_HOST: db
+    WALL_DB_USER: wall
+    WALL_DB_NAME: ${WALL_DB_NAME:-wall}
+    WALL_DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    WALL_ORIGIN: ${WALL_ORIGIN:-http://localhost:8000}
+    WALL_SESSION_HOURS: ${WALL_SESSION_HOURS:-12}
+
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: wall
+      POSTGRES_DB: wall
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - wall-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "wall", "-d", "wall"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *app-settings
+    command: [".venv/bin/alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    <<: *app-settings
+    ports:
+      - "${WALL_BIND:-127.0.0.1}:${WALL_PUBLIC_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  wall-data:

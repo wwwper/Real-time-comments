@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · 实时评论墙</title>
+  <link rel="stylesheet" href="/static/wall.css">
+</head>
+<body class="login-page">
+  <main class="login-panel">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span> 鹰眼智能</div>
+    <h1>实时评论墙</h1>
+    <p>登录后与同事分享意见和想法。</p>
+    <form id="login-form">
+      <label>账号<input name="username" autocomplete="username" required maxlength="64"></label>
+      <label>密码<input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+      <p class="error" id="login-error" role="alert"></p>
+      <button class="primary" type="submit">登录</button>
+    </form>
+  </main>
+  <script type="module" src="/static/login.js"></script>
+</body>
+</html>

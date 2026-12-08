@@ -1,0 +1,14 @@
+**
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!app/
+!app/**
+!migrations/
+!migrations/**
+!scripts/
+!scripts/fetch_model.py
+!docs/
+!docs/model/
+!docs/model/**
+**/__pycache__/

@@ -1,0 +1,72 @@
+name: Acceptance
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      POSTGRES_PASSWORD: ephemeral-ci-postgres-42
+      WALL_ORIGIN: http://127.0.0.1:8000
+      WALL_TEST_ORIGIN: http://127.0.0.1:8000
+      WALL_TEST_ALICE_PASSWORD: local-alice-test-42
+      WALL_TEST_BOB_PASSWORD: local-bob-test-42
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.13"
+      - name: Verify source and lockfile
+        run: |
+          uv sync --locked
+          uv run ruff check app migrations scripts tests
+          uv run ruff format --check app migrations scripts tests
+          docker compose config --quiet
+      - name: Build a clean stack
+        run: |
+          docker compose up -d --build --wait
+          docker compose exec -T -e WALL_PASSWORD="$WALL_TEST_ALICE_PASSWORD" app .venv/bin/python -m app.cli create-user alice 林晓 --avatar lin --password-env WALL_PASSWORD
+          docker compose exec -T -e WALL_PASSWORD="$WALL_TEST_BOB_PASSWORD" app .venv/bin/python -m app.cli create-user bob 陈远 --avatar chen --password-env WALL_PASSWORD
+          docker compose cp app:/opt/wall/models ./models
+          uv run python scripts/fetch_model.py --verify-only
+      - name: Run PostgreSQL and Chromium acceptance suite
+        run: |
+          uv run playwright install --with-deps chromium
+          WALL_EXPECT_EMPTY=1 uv run pytest -q tests/test_browser.py::test_empty_wall
+          uv run pytest -q
+      - name: Verify outage recovery and restore a fresh database
+        run: WALL_TEST_DEPLOYMENT=compose uv run pytest -q tests/test_deployment.py
+      - name: Measure 500 cards with 20 subscribed connections
+        run: |
+          cat > /tmp/comment-wall-benchmark.yaml <<'YAML'
+          services:
+            db:
+              ports: ["127.0.0.1:55432:5432"]
+              cpus: 2.0
+              mem_limit: 4g
+            app:
+              cpus: 2.0
+              mem_limit: 4g
+          YAML
+          bench() { docker compose -f compose.yaml -f /tmp/comment-wall-benchmark.yaml "$@"; }
+          bench up -d --wait db
+          bench exec -T db createdb -U wall wall_bench
+          export WALL_DB_NAME=wall_bench
+          bench run --rm migrate
+          bench up -d --wait --no-deps --force-recreate app
+          bench exec -T -e WALL_PASSWORD="$WALL_TEST_ALICE_PASSWORD" app .venv/bin/python -m app.cli create-user alice 林晓 --avatar lin --password-env WALL_PASSWORD
+          bench exec -T -e WALL_PASSWORD="$WALL_TEST_BOB_PASSWORD" app .venv/bin/python -m app.cli create-user bob 陈远 --avatar chen --password-env WALL_PASSWORD
+          export WALL_DB_HOST=127.0.0.1 WALL_DB_PORT=55432 WALL_DB_PASSWORD="$POSTGRES_PASSWORD"
+          uv run python -m scripts.benchmark --origin "$WALL_TEST_ORIGIN"
+      - name: Collect service status on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=200
